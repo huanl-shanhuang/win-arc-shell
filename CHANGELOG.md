@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+### Changed
+
+- 许可证由 MIT 调整为 PolyForm Noncommercial License 1.0.0：允许非商业学习、克隆、Fork、修改和分发，商业使用需另行授权。
+- 从 Git 跟踪中移除预编译 `win_native_shell.exe`，构建产物改为本地忽略；后续可作为 GitHub Release 附件发布。
+
 ## 0.1.0 - 2026-12-14
 
 ### Added

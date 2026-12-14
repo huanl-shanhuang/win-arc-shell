@@ -164,4 +164,12 @@ prototype\index.html?open=1&n=24&run=6&bg=6&theme=dark&clean=1
 
 ## 许可证
 
-[MIT License](LICENSE)
+本项目采用 [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)。
+
+允许个人学习、研究、教学、非商业项目，以及克隆、Fork、修改和分发本项目，但必须保留原始版权声明和许可证。
+
+未经作者书面授权，不得将本项目或其衍生作品用于任何商业用途，包括但不限于商业产品、付费软件、SaaS/云服务、付费支持、咨询培训、广告变现或其他营利性场景。
+
+如需商业授权，请通过 [GitHub Issues](https://github.com/huanl-shanhuang/win-arc-shell/issues) 联系作者。
+
+> 严格来说，该许可证属于“源码可见（source-available）”许可，而不是允许任意商用的 OSI 开源许可证；但仓库仍可公开访问、克隆、Fork 和 Star。
