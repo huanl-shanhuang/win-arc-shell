@@ -1,0 +1,19 @@
+* text=auto eol=lf
+
+*.rs text diff=rust
+*.md text
+*.html text
+*.css text
+*.js text
+*.json text
+*.toml text
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.mp4 binary
+*.webm binary
+*.exe binary
+*.dll binary
+*.pdb binary

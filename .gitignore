@@ -1,0 +1,22 @@
+# Rust build artifacts
+/target/
+**/target/
+**/*.rs.bk
+*.pdb
+*.obj
+*.lib
+*.exp
+*.dll
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+~$*
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

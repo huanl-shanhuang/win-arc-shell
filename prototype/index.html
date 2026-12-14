@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arc Dock · 扇形同心圆任务栏原型</title>
+<style>
+/* ============ 设计令牌 Design Tokens ============ */
+:root{
+  --font:"SF Pro Display","Segoe UI Variable Display","Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;
+  --ease-standard:cubic-bezier(.2,.8,.2,1);
+}
+html[data-theme="dark"]{
+  --wall-a:#1b2233; --wall-b:#3a2f4d; --wall-c:#1f3b45; --wall-d:#0e1015;
+  --panel-bg:rgba(30,30,32,.58);
+  --panel-stroke:rgba(255,255,255,.14);
+  --panel-shadow:0 24px 80px rgba(0,0,0,.45),0 2px 8px rgba(0,0,0,.25);
+  --ring:rgba(255,255,255,.06);
+  --divider:rgba(255,255,255,.16);
+  --core-bg:rgba(255,255,255,.07);
+  --core-fg:rgba(255,255,255,.92);
+  --dot:#ffffff;
+  --glow:rgba(255,255,255,.60);
+  --run-ring:rgba(255,255,255,.22);
+  --run-glow:rgba(255,255,255,.16);
+  --hover-glow:rgba(255,255,255,.30);
+  --label-bg:rgba(44,44,46,.78);
+  --label-fg:rgba(255,255,255,.94);
+  --hud-bg:rgba(28,28,30,.62);
+  --hud-fg:rgba(255,255,255,.86);
+  --hud-sub:rgba(255,255,255,.5);
+  --hud-line:rgba(255,255,255,.1);
+}
+html[data-theme="light"]{
+  --wall-a:#c9d6ea; --wall-b:#e9dcef; --wall-c:#cfe7e4; --wall-d:#f1f1f4;
+  --panel-bg:rgba(246,246,248,.62);
+  --panel-stroke:rgba(255,255,255,.75);
+  --panel-shadow:0 24px 80px rgba(30,40,60,.18),0 2px 8px rgba(30,40,60,.08);
+  --ring:rgba(0,0,0,.055);
+  --divider:rgba(0,0,0,.12);
+  --core-bg:rgba(0,0,0,.045);
+  --core-fg:rgba(29,29,31,.88);
+  --dot:#1d1d1f;
+  --glow:rgba(255,255,255,.95);
+  --run-ring:rgba(255,255,255,.9);
+  --run-glow:rgba(255,255,255,.7);
+  --hover-glow:rgba(255,255,255,.95);
+  --label-bg:rgba(255,255,255,.82);
+  --label-fg:#1d1d1f;
+  --hud-bg:rgba(250,250,252,.66);
+  --hud-fg:rgba(29,29,31,.88);
+  --hud-sub:rgba(29,29,31,.5);
+  --hud-line:rgba(0,0,0,.08);
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;font-family:var(--font);-webkit-font-smoothing:antialiased}
+body{background:var(--wall-d);transition:background .4s}
+
+/* ============ 模拟壁纸 ============ */
+.wall{position:fixed;inset:0;
+  background:
+    radial-gradient(60vmax 50vmax at 12% 88%,var(--wall-b),transparent 60%),
+    radial-gradient(50vmax 45vmax at 85% 20%,var(--wall-c),transparent 60%),
+    radial-gradient(55vmax 55vmax at 40% 30%,var(--wall-a),transparent 65%),
+    var(--wall-d);
+  transition:opacity .4s}
+.hint{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);text-align:center;color:var(--hud-sub);
+  font-size:15px;letter-spacing:.02em;pointer-events:none;user-select:none}
+.hint b{display:block;font-size:28px;font-weight:600;color:var(--hud-fg);margin-bottom:8px;letter-spacing:-.01em}
+
+/* ============ Dock 容器 ============ */
+.dock{position:fixed;left:0;bottom:0;width:var(--R);height:var(--R);pointer-events:none;z-index:10}
+.panel{position:absolute;inset:0;border-top-right-radius:100%;
+  background:var(--panel-bg);
+  -webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);
+  box-shadow:var(--panel-shadow);
+  transform-origin:0 100%;transform:scale(0);opacity:0;will-change:transform,opacity}
+.panel svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.panel .ring{fill:none;stroke:var(--ring);stroke-width:1}
+.panel .divider{fill:none;stroke:var(--divider);stroke-width:1;stroke-dasharray:2 5;stroke-linecap:round}
+.panel .rim{fill:none;stroke:var(--panel-stroke);stroke-width:1}
+.dock.hide-rings .ring{display:none}
+
+.core{position:absolute;left:0;bottom:0;width:var(--core);height:var(--core);border-top-right-radius:100%;
+  background:var(--core-bg);color:var(--core-fg);border:0;cursor:default;
+  transform-origin:0 100%;opacity:0;transform:scale(.4);
+  transition:background .2s var(--ease-standard)}
+.core svg{position:absolute;left:calc(var(--core)*.26);bottom:calc(var(--core)*.26);width:18px;height:18px;
+  transition:transform .2s var(--ease-standard)}
+.core:hover{background:color-mix(in srgb,var(--core-bg) 100%,var(--glow) 18%)}
+.core:hover svg{transform:scale(1.12)}
+.core:active svg{transform:scale(.92)}
+
+.dock.is-open .panel,.dock.is-open .core,.dock.is-open .app{pointer-events:auto}
+
+/* ============ 图标三层结构：.app 定位 / .motion 入场 / .face 悬浮 ============ */
+.app{position:absolute;left:0;bottom:0;width:var(--s);height:var(--s);pointer-events:none}
+.app:hover{z-index:3}
+.motion{position:relative;width:100%;height:100%;opacity:0;will-change:transform,opacity}
+.face{position:relative;width:100%;height:100%;border-radius:23%;overflow:hidden;
+  display:grid;place-items:center;color:#fff;font-weight:600;font-size:calc(var(--s)*.40);letter-spacing:-.02em;
+  background:linear-gradient(160deg,hsl(var(--h) 50% 64%),hsl(var(--h) 46% 40%));
+  box-shadow:0 1px 2px rgba(0,0,0,.16),0 4px 12px rgba(0,0,0,.12),inset 0 .5px 0 rgba(255,255,255,.35);
+  transition:transform 220ms var(--ease-standard),filter 220ms var(--ease-standard),
+             box-shadow 220ms var(--ease-standard),opacity 220ms var(--ease-standard);
+  cursor:default;user-select:none}
+.face::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 46%)}
+.face::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+  background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.38) 50%,transparent 65%);
+  background-size:260% 100%;background-position:130% 0;opacity:0}
+
+/* 状态：未运行（默认基础态） */
+.app.is-idle .face{filter:saturate(.92);opacity:.86}
+/* 状态：任务栏常驻 + 运行中 */
+.app.is-running .face{filter:saturate(1.18) contrast(1.06);opacity:1;
+  box-shadow:0 1px 2px rgba(0,0,0,.18),0 4px 14px rgba(0,0,0,.14),inset 0 .5px 0 rgba(255,255,255,.4),
+             0 0 0 1px var(--run-ring),0 0 18px var(--run-glow)}
+/* 状态：非常驻后台运行（最外层轨道） */
+.app.is-bg .face{filter:saturate(1.04);opacity:.94}
+
+/* 运行指示点（朝向圆心一侧） */
+.dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;
+  background:var(--dot);box-shadow:0 0 6px var(--glow);transform:translate(var(--dx),var(--dy));
+  opacity:0;transition:opacity .2s}
+.app.is-running .dot,.app.is-bg .dot{opacity:1}
+.app.is-bg .dot{width:3px;height:3px;margin:-1.5px 0 0 -1.5px;opacity:.75}
+
+/* 悬浮微互动 */
+.app:hover .face{transform:translateY(-4px) scale(1.14);opacity:1;filter:brightness(1.08) saturate(1.08);
+  box-shadow:0 6px 18px rgba(0,0,0,.22),inset 0 .5px 0 rgba(255,255,255,.45),0 0 0 1px var(--run-ring),0 0 26px var(--hover-glow)}
+.app.is-running:hover .face{filter:brightness(1.08) saturate(1.26) contrast(1.06)}
+.app:hover .face::before{opacity:1;animation:sheen 900ms var(--ease-standard) forwards}
+.app .face:active{transform:translateY(-2px) scale(1.04);transition-duration:90ms}
+@keyframes sheen{from{background-position:130% 0}to{background-position:-40% 0}}
+
+.label{position:absolute;bottom:calc(100% + 12px);left:50%;transform:translate(-50%,4px);white-space:nowrap;
+  font-size:12px;font-weight:500;padding:4px 9px;border-radius:7px;background:var(--label-bg);color:var(--label-fg);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
+  box-shadow:0 4px 14px rgba(0,0,0,.16);opacity:0;pointer-events:none;
+  transition:opacity .16s var(--ease-standard),transform .16s var(--ease-standard)}
+.app.label-left .label{left:0;transform:translate(0,4px)}
+.app:hover .label{opacity:1;transform:translate(-50%,0);transition-delay:.35s}
+.app.label-left:hover .label{transform:translate(0,0)}
+
+/* ============ 调试 HUD ============ */
+.hud{position:fixed;right:20px;top:20px;width:276px;padding:16px 16px 14px;border-radius:16px;z-index:20;
+  background:var(--hud-bg);color:var(--hud-fg);font-size:12.5px;
+  -webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:0 12px 40px rgba(0,0,0,.18),inset 0 0 0 .5px var(--hud-line)}
+.hud h3{font-size:13px;font-weight:600;margin-bottom:12px;letter-spacing:.01em}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0}
+.row span{color:var(--hud-sub)}
+.row output{min-width:22px;text-align:right;font-variant-numeric:tabular-nums}
+.row input[type=range]{flex:1;accent-color:#8e8e93}
+.row select{font:inherit;color:inherit;background:transparent;border:.5px solid var(--hud-line);border-radius:6px;padding:2px 6px}
+.row select option{color:#000}
+.readout{margin-top:12px;padding-top:10px;border-top:.5px solid var(--hud-line);color:var(--hud-sub);
+  line-height:1.7;font-variant-numeric:tabular-nums;font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11.5px}
+.readout b{color:var(--hud-fg);font-weight:500}
+
+@media (prefers-reduced-motion:reduce){
+  .face,.label{transition-duration:1ms!important}
+  .app:hover .face::before{animation:none}
+}
+body.clean .hud,
+body.clean .hint{display:none!important}
+</style>
+</head>
+<body>
+<div class="wall"></div>
+<div class="hint"><b>Arc Dock</b>将鼠标移至屏幕左下角</div>
+
+<div class="dock" id="dock">
+  <div class="panel" id="panel"><svg id="rings"></svg></div>
+  <div id="apps"></div>
+  <button class="core" id="core" title="开始">
+    <svg viewBox="0 0 16 16" fill="currentColor"><rect x="0" y="0" width="7.4" height="7.4" rx="1.2"/><rect x="8.6" y="0" width="7.4" height="7.4" rx="1.2"/><rect x="0" y="8.6" width="7.4" height="7.4" rx="1.2"/><rect x="8.6" y="8.6" width="7.4" height="7.4" rx="1.2"/></svg>
+  </button>
+</div>
+
+<div class="hud">
+  <h3>原型调试面板</h3>
+  <div class="row"><span>主轨道应用</span><input id="nMain" type="range" min="1" max="40" value="14"><output id="oMain">14</output></div>
+  <div class="row"><span>其中运行中</span><input id="nRun" type="range" min="0" max="40" value="5"><output id="oRun">5</output></div>
+  <div class="row"><span>后台应用</span><input id="nBg" type="range" min="0" max="14" value="4"><output id="oBg">4</output></div>
+  <div class="row"><span>主题</span>
+    <select id="theme"><option value="auto">跟随系统</option><option value="dark">深色</option><option value="light">浅色</option></select></div>
+  <div class="row"><span>固定展开</span><input id="pin" type="checkbox"></div>
+  <div class="row"><span>显示轨道线</span><input id="guides" type="checkbox" checked></div>
+  <div class="readout" id="readout"></div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   1. 参数（与《设计规范》第 3/4 章一一对应）
+   ===================================================================== */
+const PHI = 1.618;
+const CFG = {
+  coreR: 56,            // 圆心「开始」核心区半径 px
+  edgeMargin: 14,       // 图标与屏幕边缘最小净距 px
+  pitchK: 1.22,         // 同环相邻图标中心弧长 ≥ s × pitchK
+  minSize: 36,          // 图标硬性下限 px
+  bgScale: 0.78,        // 后台环图标缩放系数
+  bgMin: 32,            // 后台环图标下限 px
+  panelPad: 22,         // 最外层图标外沿到面板圆弧的留白 px
+  maxRRatio: 0.92,      // 面板半径上限 = 屏幕短边 × 比例
+  hotR: 14,             // 左下角感应热区半径 px
+  leaveTolerance: 16,   // 移出容差 px
+  leaveDelay: 220,      // 移出后收回延迟 ms
+};
+const SPRING = {
+  panel: { stiffness: 260, damping: 25, mass: 1 },   // ζ≈0.78 轻微回弹 ~2%
+  icon:  { stiffness: 420, damping: 32, mass: 1 },   // ζ≈0.78
+};
+
+function iconSizeFor(N){
+  if (N <= 4)  return 64;
+  if (N <= 8)  return 56;
+  if (N <= 16) return 48;
+  if (N <= 24) return 42;
+  if (N <= 32) return 38;
+  return 36;
+}
+const layerCountFor = N => Math.max(1, Math.ceil(N / 8));
+
+/* =====================================================================
+   2. 布局算法
+   ===================================================================== */
+// 可用角跨度：扣除两侧贴边安全角
+function padAngle(r, s){ return Math.asin(Math.min(1, (s / 2 + CFG.edgeMargin) / r)); }
+function span(r, s){ return Math.max(0.05, Math.PI / 2 - 2 * padAngle(r, s)); }
+
+// 最大余数法按权重分配数量
+function distribute(N, weights){
+  const W = weights.reduce((a, b) => a + b, 0);
+  const raw = weights.map(w => N * w / W);
+  const c = raw.map(Math.floor);
+  let rem = N - c.reduce((a, b) => a + b, 0);
+  const order = raw.map((v, i) => [v - Math.floor(v), i]).sort((a, b) => b[0] - a[0]);
+  for (let i = 0; i < rem; i++) c[order[i % order.length][1]]++;
+  // 保证每层非空
+  for (let i = 0; i < c.length; i++){
+    if (c[i] === 0){ const j = c.indexOf(Math.max(...c)); if (c[j] > 1){ c[j]--; c[i]++; } }
+  }
+  return c;
+}
+
+// 满足 n 个图标弧长容量的最小半径：r·Δ(r) 单调递增 → 二分求解
+function minRadiusFor(n, s, pitch, rMin){
+  const fits = r => r * span(r, s) >= n * pitch;
+  if (fits(rMin)) return rMin;
+  let lo = rMin, hi = rMin * 2;
+  while (!fits(hi)) hi *= 2;
+  for (let i = 0; i < 40; i++){ const mid = (lo + hi) / 2; fits(mid) ? hi = mid : lo = mid; }
+  return hi;
+}
+
+
+
+// 环上角度：从左侧边(90°)顺时针到底边(0°)，两端半步留白，绝对均分
+function ringAngles(n, r, s){
+  const p = padAngle(r, s), sp = span(r, s);
+  return Array.from({ length: n }, (_, j) => Math.PI / 2 - p - (j + 0.5) * sp / n);
+}
+
+function layoutWith(N, B, s, L){
+  const pitch = s * CFG.pitchK;
+  const r1min = CFG.coreR + (PHI - 1) * s + s / 2;
+  // 各层严格等距：r_k = r1 + k·φs；二分求满足总容量的最小 r1
+  const radiiAt = r1 => Array.from({ length: L }, (_, k) => r1 + k * PHI * s);
+  const capOf = r => Math.floor(r * span(r, s) / pitch + 1e-9);
+  const totalCap = r1 => radiiAt(r1).reduce((a, r) => a + capOf(r), 0);
+  let radii = [], counts = [];
+  if (N > 0){
+    let lo = r1min, hi = r1min;
+    if (totalCap(lo) < N){
+      while (totalCap(hi) < N) hi *= 1.5;
+      for (let i = 0; i < 40; i++){ const m = (lo + hi) / 2; totalCap(m) >= N ? hi = m : lo = m; }
+    }
+    radii = radiiAt(hi);
+    const caps = radii.map(capOf);
+    counts = distribute(N, radii.map(r => r * span(r, s)));   // 各层弧长密度一致
+    // 溢出修正：超容部分移到仍有余量的层（优先外层）
+    for (let k = 0; k < L; k++){
+      while (counts[k] > caps[k]){
+        const j = [...counts.keys()].reverse().find(i => counts[i] < caps[i]);
+        if (j === undefined) break; counts[k]--; counts[j]++;
+      }
+    }
+  }
+
+  const rings = counts.map((n, k) => ({ r: radii[k], s, n, kind: "main" }));
+  let outerR = rings.length ? radii[radii.length - 1] + s / 2 : CFG.coreR;
+  let dividerR = null;
+
+  if (B > 0){
+    const sb = Math.max(CFG.bgMin, Math.round(s * CFG.bgScale));
+    const pb = sb * CFG.pitchK;
+    const lastR = rings.length ? radii[radii.length - 1] : CFG.coreR - s / 2;
+    const rb1 = lastR + PHI * s;
+    // 贪心求所需环数 M
+    const bgR = []; let left = B, r = rb1;
+    while (left > 0){
+      const cap = Math.max(1, Math.floor(r * span(r, sb) / pb));
+      bgR.push(r); left -= cap; r += PHI * sb;
+    }
+    const bc = distribute(B, bgR.map(rr => rr * span(rr, sb)));
+    const fixed = []; // 若分配后超容，向外推
+    bc.forEach((n, k) => {
+      const rr = minRadiusFor(n, sb, pb, k === 0 ? rb1 : fixed[k - 1] + PHI * sb);
+      fixed.push(rr);
+      rings.push({ r: rr, s: sb, n, kind: "bg" });
+    });
+    dividerR = ((lastR + s / 2) + (rb1 - sb / 2)) / 2;
+    outerR = fixed[fixed.length - 1] + sb / 2;
+  }
+  return { s, L, rings, dividerR, R: Math.ceil(outerR + CFG.panelPad) };
+}
+
+function computeLayout(N, B, maxR){
+  let s = iconSizeFor(N); const L = layerCountFor(N);
+  let res = layoutWith(N, B, s, L);
+  while (res.R > maxR && s > CFG.minSize){ s -= 2; res = layoutWith(N, B, s, L); }
+  return res;
+}
+
+/* =====================================================================
+   3. 弹簧缓动 → CSS linear()（Chromium 113+ / WebView2 原生支持）
+   ===================================================================== */
+const SUPPORTS_LINEAR = CSS.supports("animation-timing-function", "linear(0, 1)");
+function springEasing({ stiffness, damping, mass }){
+  const dt = 1 / 240; let x = 0, v = 0, t = 0; const pts = [0];
+  while (t < 2.5){
+    const a = (-stiffness * (x - 1) - damping * v) / mass;
+    v += a * dt; x += v * dt; t += dt; pts.push(x);
+    if (t > 0.15 && Math.abs(x - 1) < 0.001 && Math.abs(v) < 0.01) break;
+  }
+  const n = 64, out = [];
+  for (let i = 0; i <= n; i++) out.push(pts[Math.round(i / n * (pts.length - 1))].toFixed(4));
+  out[out.length - 1] = "1";
+  return {
+    easing: SUPPORTS_LINEAR ? `linear(${out.join(",")})` : "cubic-bezier(.34,1.32,.64,1)",
+    duration: Math.round(t * 1000),
+  };
+}
+const EASE = { panel: springEasing(SPRING.panel), icon: springEasing(SPRING.icon) };
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* =====================================================================
+   4. 数据（演示用）
+   ===================================================================== */
+const NAMES = ["Chrome","VS Code","微信","Figma","Terminal","Spotify","Notion","Outlook","Teams","Photoshop",
+  "Steam","OBS","资源管理器","Edge","Word","Excel","PowerPoint","QQ","网易云音乐","Blender","Discord","Telegram",
+  "Slack","Zoom","Postman","Docker","Git","Obsidian","Typora","PotPlayer","7-Zip","Everything","计算器","画图",
+  "设置","哔哩哔哩","钉钉","飞书","WPS","Premiere"];
+const BG_NAMES = ["OneDrive","Clash","坚果云","雷电模拟器","Logi Options","NVIDIA","Snipaste","Rainmeter",
+  "百度网盘","Docker Engine","PowerToys","Wallpaper","迅雷","Sunshine"];
+const glyph = name => (/^[A-Za-z0-9]/.test(name) ? name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2) : name.slice(0, 1));
+const hue = i => (i * 137.508 + 210) % 360;   // 黄金角取色，低饱和由 CSS 控制
+
+let mainApps = [], bgApps = [];
+function buildData(nMain, nRun, nBg){
+  mainApps = NAMES.slice(0, nMain).map((name, i) => ({
+    name, glyph: glyph(name), h: hue(i), state: i < nRun ? "running" : "idle",
+  }));
+  // 排序：运行中常驻 → 未运行快捷方式（运行中优先落入内层/中层）
+  mainApps.sort((a, b) => (a.state === "running" ? 0 : 1) - (b.state === "running" ? 0 : 1));
+  bgApps = BG_NAMES.slice(0, nBg).map((name, i) => ({ name, glyph: glyph(name), h: hue(i + 23), state: "bg" }));
+}
+
+/* =====================================================================
+   5. 渲染
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const dock = $("dock"), panel = $("panel"), ringsSvg = $("rings"), appsEl = $("apps"), core = $("core");
+let layout = null, appNodes = [];
+const dpr = () => window.devicePixelRatio || 1;
+const snap = v => Math.round(v * dpr()) / dpr();   // 像素对齐，保证图标锐利
+
+function render(){
+  const maxR = Math.min(innerWidth, innerHeight) * CFG.maxRRatio;
+  layout = computeLayout(mainApps.length, bgApps.length, maxR);
+  const R = layout.R;
+  dock.style.setProperty("--R", R + "px");
+  dock.style.setProperty("--core", CFG.coreR + "px");
+
+  // 轨道线（以左下角为圆心）
+  let svg = "";
+  layout.rings.forEach(g => { svg += `<circle class="ring" cx="0" cy="${R}" r="${g.r.toFixed(2)}"/>`; });
+  if (layout.dividerR) svg += `<circle class="divider" cx="0" cy="${R}" r="${layout.dividerR.toFixed(2)}"/>`;
+  svg += `<circle class="rim" cx="0" cy="${R}" r="${R - 0.5}"/>`;
+  ringsSvg.setAttribute("viewBox", `0 0 ${R} ${R}`);
+  ringsSvg.innerHTML = svg;
+
+  // 图标
+  appsEl.innerHTML = ""; appNodes = [];
+  let mi = 0, bi = 0, ringIdx = 0;
+  layout.rings.forEach(g => {
+    const angles = ringAngles(g.n, g.r, g.s);
+    angles.forEach((th, j) => {
+      const app = g.kind === "main" ? mainApps[mi++] : bgApps[bi++];
+      const x = g.r * Math.cos(th), y = g.r * Math.sin(th);
+      const el = document.createElement("div");
+      el.className = `app is-${app.state}` + (x < 64 ? " label-left" : "");
+      el.style.setProperty("--s", g.s + "px");
+      el.style.setProperty("--h", app.h.toFixed(1));
+      el.style.transform = `translate(${snap(x - g.s / 2)}px, ${snap(-(y - g.s / 2))}px)`;
+      const d = g.s / 2 + 6;  // 运行点：沿半径朝向圆心
+      el.innerHTML =
+        `<div class="motion"><div class="face">${app.glyph}</div>` +
+        `<i class="dot" style="--dx:${(-Math.cos(th) * d).toFixed(2)}px;--dy:${(Math.sin(th) * d).toFixed(2)}px"></i>` +
+        `<div class="label">${app.name}</div></div>`;
+      el.querySelector(".face").addEventListener("click", () => {
+        if (app.state === "idle"){ app.state = "running"; el.className = el.className.replace("is-idle", "is-running"); }
+      });
+      appsEl.appendChild(el);
+      appNodes.push({
+        el, motion: el.querySelector(".motion"), ring: ringIdx, j, n: g.n,
+        // 入场位移：沿半径从圆心方向滑出 18px
+        ix: -Math.cos(th) * 18, iy: Math.sin(th) * 18,
+      });
+    });
+    ringIdx++;
+  });
+
+  // 若当前已展开，直接呈现最终态
+  if (state === "open" || state === "opening"){
+    appNodes.forEach(a => a.motion.animate([{ opacity: 1, transform: "none" }], { duration: 1, fill: "forwards" }));
+  }
+  updateReadout();
+}
+
+function updateReadout(){
+  const main = layout.rings.filter(r => r.kind === "main"), bg = layout.rings.filter(r => r.kind === "bg");
+  $("readout").innerHTML =
+    `层数 L <b>${main.length}</b> · 图标 s <b>${layout.s}px</b>${bg.length ? ` · 后台 <b>${bg[0].s}px</b>` : ""}<br>` +
+    `面板半径 R <b>${layout.R}px</b><br>` +
+    `主环 n/r：<b>${main.map(r => `${r.n}/${Math.round(r.r)}`).join("  ") || "-"}</b><br>` +
+    `后台 n/r：<b>${bg.map(r => `${r.n}/${Math.round(r.r)}`).join("  ") || "-"}</b>`;
+}
+
+/* =====================================================================
+   6. 动效状态机：closed → opening → open → closing → closed
+   ===================================================================== */
+let state = "closed", anims = [], closeTimer = null, pinned = false;
+
+function takeOver(){
+  // 读取当前实际值后取消旧动画，保证打断时无跳变
+  const snapEls = [panel, core, ...appNodes.map(a => a.motion)].map(el => {
+    const cs = getComputedStyle(el); return { el, transform: cs.transform === "none" ? "none" : cs.transform, opacity: cs.opacity };
+  });
+  anims.forEach(a => a.cancel()); anims = [];
+  const m = new Map(); snapEls.forEach(s => m.set(s.el, s)); return m;
+}
+const play = (el, kf, opt) => { const a = el.animate(kf, { fill: "forwards", ...opt }); anims.push(a); return a; };
+
+function openDock(){
+  if (state === "open" || state === "opening") return;
+  clearTimeout(closeTimer); closeTimer = null;
+  const cur = takeOver();
+  state = "opening"; dock.classList.add("is-open");
+  const k = REDUCED ? 0.01 : 1;
+  const c = el => cur.get(el);
+
+  // 面板：圆弧半径舒展（弹簧，静止起步 → 先慢后快再轻微回弹）
+  const pa = play(panel, [{ transform: c(panel).transform === "none" ? "scale(0)" : c(panel).transform }, { transform: "scale(1)" }],
+    { duration: EASE.panel.duration * k, easing: EASE.panel.easing });
+  play(panel, [{ opacity: c(panel).opacity }, { opacity: 1 }],
+    { duration: 200 * k, easing: "cubic-bezier(.2,0,0,1)", composite: "replace" });
+  play(core, [{ opacity: c(core).opacity, transform: c(core).transform === "none" ? "scale(.4)" : c(core).transform },
+              { opacity: 1, transform: "scale(1)" }],
+    { duration: EASE.icon.duration * k, easing: EASE.icon.easing, delay: 30 * k });
+
+  // 图标：按 层 → 角度 依次载入
+  appNodes.forEach(a => {
+    const s = c(a.motion);
+    const fromT = s.opacity < 0.02 ? `translate(${a.ix}px, ${a.iy}px) scale(.5)` : s.transform;
+    const delay = (60 + a.ring * 50 + (a.n > 1 ? a.j / (a.n - 1) : 0) * 120) * k;
+    play(a.motion, [{ opacity: s.opacity, transform: fromT, offset: 0 }, { opacity: 1, offset: 0.35 }, { opacity: 1, transform: "none" }],
+      { duration: EASE.icon.duration * k, easing: EASE.icon.easing, delay });
+  });
+  pa.finished.then(() => { if (state === "opening") state = "open"; }).catch(() => {});
+}
+
+function closeDock(force){
+  if (state === "closed" || state === "closing") return;
+  if (pinned && !force) return;
+  const cur = takeOver();
+  state = "closing";
+  const k = REDUCED ? 0.01 : 1;
+  const maxRing = appNodes.reduce((m, a) => Math.max(m, a.ring), 0);
+
+  appNodes.forEach(a => {
+    const s = cur.get(a.motion);
+    play(a.motion, [{ opacity: s.opacity, transform: s.transform }, { opacity: 0, transform: `translate(${a.ix * .7}px, ${a.iy * .7}px) scale(.6)` }],
+      { duration: 160 * k, easing: "cubic-bezier(.4,0,1,1)", delay: (maxRing - a.ring) * 18 * k });
+  });
+  const cc = cur.get(core);
+  play(core, [{ opacity: cc.opacity, transform: cc.transform }, { opacity: 0, transform: "scale(.4)" }],
+    { duration: 200 * k, easing: "cubic-bezier(.4,0,.2,1)", delay: 80 * k });
+  const pc = cur.get(panel);
+  const pa = play(panel, [{ transform: pc.transform }, { transform: "scale(0)" }],
+    { duration: 280 * k, easing: "cubic-bezier(.4,0,.2,1)", delay: 40 * k });
+  play(panel, [{ opacity: pc.opacity }, { opacity: 0 }], { duration: 200 * k, easing: "cubic-bezier(.4,0,1,1)", delay: 120 * k });
+
+  pa.finished.then(() => {
+    if (state !== "closing") return;
+    state = "closed"; dock.classList.remove("is-open");
+    anims.forEach(a => a.cancel()); anims = [];   // 回到 CSS 初始隐藏态
+  }).catch(() => {});
+}
+
+/* =====================================================================
+   7. 指针逻辑：左下角热区触发 / 移出面板延迟收回
+   ===================================================================== */
+document.addEventListener("pointermove", e => {
+  const d = Math.hypot(e.clientX, innerHeight - e.clientY);
+  if (state === "closed"){ if (d <= CFG.hotR) openDock(); return; }
+  if (state === "closing"){ if (d <= layout.R) openDock(); return; }
+  if (d <= layout.R + CFG.leaveTolerance){ clearTimeout(closeTimer); closeTimer = null; }
+  else if (!closeTimer){ closeTimer = setTimeout(() => { closeTimer = null; closeDock(); }, CFG.leaveDelay); }
+});
+document.documentElement.addEventListener("pointerleave", e => {
+  // 光标抵达窗口左下角之外（真实屏幕上不会发生）时视为触发
+  if (state === "closed" && e.clientX <= CFG.hotR && e.clientY >= innerHeight - CFG.hotR) { openDock(); return; }
+  if (state !== "closed" && !closeTimer && !(e.clientX <= 2 && e.clientY >= innerHeight - layout.R)){
+    closeTimer = setTimeout(() => { closeTimer = null; closeDock(); }, CFG.leaveDelay);
+  }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDock(true); });
+
+/* =====================================================================
+   8. HUD 绑定 & 主题
+   ===================================================================== */
+const mq = matchMedia("(prefers-color-scheme: dark)");
+function applyTheme(){
+  const v = $("theme").value;
+  document.documentElement.dataset.theme = v === "auto" ? (mq.matches ? "dark" : "light") : v;
+}
+mq.addEventListener("change", applyTheme);
+$("theme").addEventListener("change", applyTheme);
+
+function sync(){
+  const nMain = +$("nMain").value, nBg = +$("nBg").value;
+  $("nRun").max = nMain; const nRun = Math.min(+$("nRun").value, nMain);
+  $("oMain").value = nMain; $("oRun").value = nRun; $("oBg").value = nBg;
+  buildData(nMain, nRun, nBg); render();
+}
+["nMain", "nRun", "nBg"].forEach(id => $(id).addEventListener("input", sync));
+$("pin").addEventListener("change", e => { pinned = e.target.checked; pinned ? openDock() : closeDock(); });
+$("guides").addEventListener("change", e => dock.classList.toggle("hide-rings", !e.target.checked));
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 120); });
+
+// URL 参数便于截图/评审：?open=1&n=24&run=6&bg=6&theme=light
+const QS = new URLSearchParams(location.search);
+[["n", "nMain"], ["run", "nRun"], ["bg", "nBg"], ["theme", "theme"]].forEach(([q, id]) => { if (QS.has(q)) $(id).value = QS.get(q); });
+if (QS.get("clean") === "1") document.body.classList.add("clean");
+applyTheme(); sync();
+if (QS.has("open")){ $("pin").checked = true; pinned = true; openDock(); }
+if (QS.has("seek")){
+  const seekMs = Number(QS.get("seek")) || 0;
+  setTimeout(() => {
+    document.getAnimations().forEach(a => {
+      a.pause();
+      a.currentTime = seekMs;
+    });
+  }, 80);
+}
+</script>
+</body>
+</html>
